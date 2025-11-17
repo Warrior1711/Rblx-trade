@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Roblox Trading Simulator</title>
+<style>
+body { font-family: Arial, sans-serif; background: #1e1e2f; color: #eee; margin: 0; padding: 20px; }
+h1 { text-align:center; }
+input, select, button { margin: 5px; padding: 6px; border-radius: 4px; border: none; font-size: 14px; }
+table { width:100%; border-collapse: collapse; margin-top: 20px; }
+th, td { padding: 8px; border: 1px solid #333; text-align:center; }
+th { background: #2a2a3d; }
+button { cursor: pointer; background: #4caf50; color: white; }
+button:disabled { background: #777; }
+#feed { margin-top:20px; height:200px; overflow-y:auto; background:#2a2a3d; padding:10px; border-radius:6px; }
+.entry{margin-bottom:4px;}
+</style>
+</head>
+<body>
+<h1>Roblox Trading Simulator</h1>
+
+<div>
+  <input type="text" id="itemName" placeholder="Item Name">
+  <input type="number" id="itemPrice" placeholder="Price" value="100">
+  <input type="number" id="itemStock" placeholder="Stock" value="50">
+  <select id="itemDemand">
+    <option>Low</option>
+    <option selected>Medium</option>
+    <option>High</option>
+    <option>Insane</option>
+  </select>
+  <button onclick="dropItem()">Drop Item</button>
+</div>
+
+<table>
+<thead>
+<tr><th>Name</th><th>Price</th><th>Stock</th><th>RAP</th><th>Demand</th><th>Hyped</th><th>Value</th><th>Action</th></tr>
+</thead>
+<tbody id="marketTable"></tbody>
+</table>
+
+<h3>Sales Feed</h3>
+<div id="feed"></div>
+
+<script>
+const demandProfiles = {
+  Low: { buyChance:0.03, resellFreq:0.02, priceMult:[0.5,1.2] },
+  Medium: { buyChance:0.05, resellFreq:0.05, priceMult:[0.8,1.8] },
+  High: { buyChance:0.10, resellFreq:0.08, priceMult:[1.5,3.0] },
+  Insane: { buyChance:0.20, resellFreq:0.15, priceMult:[2.0,5.0] }
+};
+
+const items = [];
+const feed = document.getElementById('feed');
+
+function logFeed(msg){ 
+  const div = document.createElement('div'); div.className='entry'; div.textContent=msg; 
+  feed.prepend(div); 
+}
+
+function dropItem(){
+  const name=document.getElementById('itemName').value||'New Item';
+  const price=parseInt(document.getElementById('itemPrice').value);
+  const stock=parseInt(document.getElementById('itemStock').value);
+  const demand=document.getElementById('itemDemand').value;
+  items.push({
+    name, price, stock, demand, hyped:false, value:null,
+    rap: price, sales:[], circulation:0
+  });
+  updateMarket();
+  logFeed(`Dropped ${name} at ${price} (${stock} stock, ${demand} demand)`);
+}
+
+function updateMarket(){
+  const table=document.getElementById('marketTable');
+  table.innerHTML='';
+  items.forEach((item, idx)=>{
+    const row=document.createElement('tr');
+    row.innerHTML=`<td>${item.name}</td>
+      <td>${item.price}</td>
+      <td>${item.stock}</td>
+      <td>${item.rap.toFixed(2)}</td>
+      <td>
+        <select onchange="changeDemand(${idx}, this.value)">
+          <option ${item.demand==='Low'?'selected':''}>Low</option>
+          <option ${item.demand==='Medium'?'selected':''}>Medium</option>
+          <option ${item.demand==='High'?'selected':''}>High</option>
+          <option ${item.demand==='Insane'?'selected':''}>Insane</option>
+        </select>
+      </td>
+      <td><input type="checkbox" ${item.hyped?'checked':''} onchange="toggleHyped(${idx}, this.checked)"></td>
+      <td><input type="number" placeholder="Value" style="width:60px;" value="${item.value||''}" onchange="setValue(${idx}, this.value)"></td>
+      <td></td>`;
+    table.appendChild(row);
+  });
+}
+
+function changeDemand(idx,newDemand){
+  items[idx].demand=newDemand;
+  logFeed(`Demand of ${items[idx].name} set to ${newDemand}`);
+}
+
+function toggleHyped(idx,checked){
+  items[idx].hyped=checked;
+  logFeed(`${items[idx].name} hyped=${checked}`);
+}
+
+function setValue(idx,val){
+  const v=parseInt(val);
+  items[idx].value = isNaN(v)?null:v;
+  logFeed(`${items[idx].name} valued at ${items[idx].value}`);
+}
+
+function updateRAP(item){
+  if(item.sales.length>0){
+    const last=item.sales.slice(-10);
+    const sum=last.reduce((a,b)=>a+b,0);
+    item.rap=sum/last.length;
+  }
+}
+
+function botTick(){
+  items.forEach(item=>{
+    let profile=demandProfiles[item.demand];
+    if(item.hyped) { profile={...profile, buyChance:profile.buyChance*1.5, resellFreq:profile.resellFreq*1.5} }
+    // Buy stock
+    if(item.stock>0 && Math.random()<profile.buyChance){
+      item.stock--;
+      item.sales.push(item.price);
+      item.circulation++;
+      updateRAP(item);
+      logFeed(`Bot bought ${item.name} for ${item.price}. RAP: ${item.rap.toFixed(2)}`);
+    }
+    // Resell sold out
+    else if(item.stock===0 && item.circulation>0 && Math.random()<profile.resellFreq){
+      let [min,max]=profile.priceMult;
+      let multiplier=Math.random()*(max-min)+min;
+      if(item.value) multiplier = Math.max(multiplier,item.value/item.price); // Value affects resell
+      const resale=Math.floor(item.price*multiplier);
+      item.sales.push(resale);
+      updateRAP(item);
+      logFeed(`Bot resold ${item.name} for ${resale}. RAP: ${item.rap.toFixed(2)}`);
+    }
+  });
+  updateMarket();
+}
+
+setInterval(botTick,1000);
+updateMarket();
+</script>
+</body>
+    </html>
